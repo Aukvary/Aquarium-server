@@ -1,5 +1,4 @@
-FROM ghcr.io/userver-framework/ubuntu-22.04-userver-pg:latest AS builder
-
+FROM ghcr.io/userver-framework/ubuntu-24.04-userver:v3.2 AS builder
 WORKDIR /app
 
 COPY CMakeLists.txt .
