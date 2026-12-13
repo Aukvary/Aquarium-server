@@ -7,9 +7,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(
   userver
-  COMPONENTS core
-             grpc
-             postgresql
+  COMPONENTS core grpc postgresql
   QUIET)
 
 if(NOT userver_FOUND)
@@ -68,10 +66,9 @@ userver_add_grpc_library(${PROJECT_NAME}-proto PROTOS UserStoreService.proto
                          UtilsService.proto TaskStoreService.proto)
 
 add_library(
-  ${PROJECT_NAME}_objs src/Utils/HealthService.cpp
-                       src/Utils/AccessControl.cpp
-                       src/Users/UserStoreService.cpp src/Users/Auth.cpp
-                       src/Tasks/TaskService.cpp)
+  ${PROJECT_NAME}_objs
+  src/Utils/HealthService.cpp src/Utils/AccessControl.cpp
+  src/Users/UserStoreService.cpp src/Users/Auth.cpp src/Tasks/TaskService.cpp)
 
 target_include_directories(${PROJECT_NAME}_objs
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -91,22 +88,17 @@ option(BUILD_TESTING "Build unit and coroutine tests" ON)
 if(BUILD_TESTING)
   enable_testing()
 
-  add_executable(
-    ${PROJECT_NAME}-unittest
-    tests/unittest/test_user_service.cpp
-    tests/unittest/test_task_service.cpp
-  )
+  add_executable(${PROJECT_NAME}-unittest tests/unittest/test_user_service.cpp
+                                          tests/unittest/test_task_service.cpp)
 
   target_include_directories(${PROJECT_NAME}-unittest PRIVATE src)
   target_link_libraries(
-    ${PROJECT_NAME}-unittest PRIVATE
-    ${PROJECT_NAME}_objs
-    ${PROJECT_NAME}-proto
-    userver::utest
-    userver::grpc-utest
-    userver::postgresql
-  )
+    ${PROJECT_NAME}-unittest
+    PRIVATE ${PROJECT_NAME}_objs ${PROJECT_NAME}-proto userver::utest
+            userver::grpc-utest userver::postgresql)
 
   add_google_tests(${PROJECT_NAME}-unittest)
-  set_tests_properties(${PROJECT_NAME}-unittest PROPERTIES ENVIRONMENT "USERVER_ENABLE_STACK_USAGE_MONITOR=0")
+  set_tests_properties(
+    ${PROJECT_NAME}-unittest PROPERTIES ENVIRONMENT
+                                        "USERVER_ENABLE_STACK_USAGE_MONITOR=0")
 endif()

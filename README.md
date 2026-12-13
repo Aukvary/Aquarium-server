@@ -95,7 +95,6 @@ docker compose up -d --build
 | `INVITE_KEY` | `aquarium_invite_secret_key_minimum_32_chars` | Ключ инвайта для регистрации через `UserStoreService/AddUser` |
 | `PG_CONNECTION` | `postgresql://admin:password@127.0.0.1:5432/aquarium` | Строка подключения к PostgreSQL (в Docker Compose задаётся как `@db:5432`) |
 | `USER_STORE_CLIENT_ENDPOINT` | `127.0.0.1:8081` | Адрес gRPC-сервера для внутреннего клиента `user-store-client` |
-| `AQUARIUM_TEST_MODE` | `false` (`0`) | При `1` или `true` отключает строгую проверку длины/сложности ключей при запуске |
 
 ---
 
