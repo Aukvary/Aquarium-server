@@ -86,7 +86,6 @@ target_link_libraries(
   ${PROJECT_NAME} PRIVATE ${PROJECT_NAME}_objs ${PROJECT_NAME}-proto
                           userver::core userver::grpc userver::postgresql)
 
-# Unit & Coroutine Tests
 option(BUILD_TESTING "Build unit and coroutine tests" ON)
 
 if(BUILD_TESTING)
