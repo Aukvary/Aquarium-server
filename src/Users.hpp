@@ -55,14 +55,11 @@ const UserDbInfo* FindUserById(
     std::int64_t id
 );
 
-bool IsLoopbackPeer(std::string_view peer) noexcept;
-
 bool ConstantTimeCompare(std::string_view str1, std::string_view str2) noexcept;
 
 void ValidateStartupKeys(
     std::string_view internalKey,
-    std::string_view inviteKey,
-    bool isTestMode
+    std::string_view inviteKey
 );
 
 constexpr std::size_t kMaxUserNameLength = 100;
@@ -161,17 +158,10 @@ public:
 
 class AuthenticationMiddleware final
     : public userver::ugrpc::server::MiddlewareBase {
-public:
-    using UserLookup =
-        std::function<std::optional<UserDbInfo>(std::string_view)>;
-    using PeerValidator = std::function<bool(std::string_view)>;
-
 private:
     const std::string _inviteKey;
-    const AuthCache* _authCache{nullptr};
+    const AuthCache& _authCache;
     const std::string _internalKey;
-    UserLookup _userLookup{};
-    PeerValidator _peerValidator{IsLoopbackPeer};
 
 public:
     static inline const auto kDependency =
@@ -181,21 +171,10 @@ public:
     explicit AuthenticationMiddleware(
         const std::string_view inviteKey,
         const AuthCache& authCache,
-        const std::string_view internalKey,
-        PeerValidator peerValidator = IsLoopbackPeer
+        const std::string_view internalKey
     )
-        : _inviteKey(inviteKey), _authCache(&authCache),
-          _internalKey(internalKey), _peerValidator(std::move(peerValidator)) {}
-
-    explicit AuthenticationMiddleware(
-        const std::string_view inviteKey,
-        UserLookup userLookup,
-        const std::string_view internalKey,
-        PeerValidator peerValidator = IsLoopbackPeer
-    )
-        : _inviteKey(inviteKey), _authCache(nullptr), _internalKey(internalKey),
-          _userLookup(std::move(userLookup)),
-          _peerValidator(std::move(peerValidator)) {}
+        : _inviteKey(inviteKey), _authCache(authCache),
+          _internalKey(internalKey) {}
 
     void OnCallStart(
         userver::ugrpc::server::MiddlewareCallContext& ctx
@@ -236,10 +215,6 @@ properties:
     internal-key:
         type: string
         description: Secret internal key
-    test-mode:
-        type: boolean
-        description: Allow development/test fallback keys
-        defaultDescription: false
 )");
     }
 
@@ -251,14 +226,7 @@ properties:
         const auto inviteKey = cfg["invite-key"].As<std::string>();
         const auto internalKey = cfg["internal-key"].As<std::string>();
 
-        bool isTestMode = cfg["test-mode"].As<bool>(false);
-        const char* envTestMode = std::getenv("AQUARIUM_TEST_MODE");
-        if (envTestMode && (std::string_view(envTestMode) == "1" ||
-                            std::string_view(envTestMode) == "true")) {
-            isTestMode = true;
-        }
-
-        ValidateStartupKeys(internalKey, inviteKey, isTestMode);
+        ValidateStartupKeys(internalKey, inviteKey);
 
         _middleware = std::make_shared<const AuthenticationMiddleware>(
             inviteKey, ctx.FindComponent<AuthCache>(), internalKey

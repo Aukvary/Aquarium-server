@@ -1,3 +1,4 @@
+# Курсовая работа - Долгих Алексей 25945
 # Aquarium Server
 
 Асинхронный серверный бэкенд трекера задач для команды, разработанный на **C++20** с использованием фреймворка **userver** (v3.2), протокола **gRPC** и базы данных **PostgreSQL 16**.
@@ -64,8 +65,8 @@ docker compose up -d --build
    - При первом старте выполняет `scripts/init-db.sh`, применяя миграции в нужном порядке: `sql/users.sql` → `sql/Tasks.sql` → `sql/comments.sql`.
    - Проверяет готовность через `pg_isready`.
 2. **Контейнер приложения (`aquarium-app`)**:
-   - Собирается в Release-режиме на базе `ghcr.io/userver-framework/ubuntu-24.04-userver:latest` с `-DBUILD_TESTING=OFF`.
-   - Проверяет ключи `INTERNAL_KEY` и `INVITE_KEY`, подключается к БД и прогревает `auth-pg-cache`.
+   - Собирается в Release-режиме на базе `ghcr.io/userver-framework/ubuntu-24.04-userver:v3.2` с `-DBUILD_TESTING=OFF`.
+   - Проверяет ключи `INTERNAL_KEY` и `INVITE_KEY`, подключается к БД и подготавливает `auth-pg-cache`.
    - Запускает gRPC-сервер (`8081`) и системный HTTP-сервер userver (`8080`).
 
 ---
@@ -96,10 +97,6 @@ docker compose up -d --build
 | `USER_STORE_CLIENT_ENDPOINT` | `127.0.0.1:8081` | Адрес gRPC-сервера для внутреннего клиента `user-store-client` |
 | `AQUARIUM_TEST_MODE` | `false` (`0`) | При `1` или `true` отключает строгую проверку длины/сложности ключей при запуске |
 
-> **Требования безопасности к ключам (production-режим)**:
-> При `test-mode: false` (по умолчанию) `INTERNAL_KEY` и `INVITE_KEY` должны быть не короче **32 символов**, содержать не менее **4 уникальных символов** и не совпадать с известными слабыми значениями (`zxc`, `secret_invite_key_value`, `password`, `admin` и т.п.).
-> Доступ по `INTERNAL_KEY` разрешён только с loopback/локальных адресов (`127.x.x.x`, `::1`, `unix:`, `inproc`); с внешних адресов возвращается `PERMISSION_DENIED`.
-
 ---
 
 ## Локальная сборка и разработка
@@ -122,36 +119,14 @@ cmake --build build -j$(nproc)
 ### Запуск собранного сервера
 
 ```bash
-USERVER_ENABLE_STACK_USAGE_MONITOR=0 \
 ./build/aquarium --config configs/static_config.yaml --config-vars configs/config_vars.yaml
 ```
 
 ---
 
-## Полезные команды Docker
-
-- **Просмотр логов приложения**:
-  ```bash
-  docker compose logs -f app
-  ```
-- **Просмотр логов базы данных**:
-  ```bash
-  docker compose logs -f db
-  ```
-- **Остановка контейнеров**:
-  ```bash
-  docker compose down
-  ```
-- **Остановка и полный сброс данных БД (удаление volume)**:
-  ```bash
-  docker compose down -v
-  ```
-
----
-
 ## Тестирование
 
-### C++ Unit и Coroutine тесты (`userver::utest`)
+### C++ unit тесты (`userver::utest`)
 
 ```bash
 cmake --build build --target aquarium-unittest
@@ -175,7 +150,7 @@ pytest tests/
 На `health-service` middleware аутентификации отключено, поэтому вызов не требует токена:
 
 ```bash
-grpcurl -plaintext localhost:8081 aquarium.api.UtilsService/Health
+grpcurl -import-path ./proto -proto UtilsService.proto -plaintext localhost:8081 aquarium.api.UtilsService/Health
 ```
 
 ### 2. Регистрация пользователя (`UserStoreService/AddUser`)
@@ -184,6 +159,8 @@ grpcurl -plaintext localhost:8081 aquarium.api.UtilsService/Health
 
 ```bash
 grpcurl -plaintext \
+  -import-path ./proto \
+  -proto UserStoreService.proto \
   -H "invite-key: Invite aquarium_invite_secret_key_minimum_32_chars" \
   -d '{"name": "Alice"}' \
   localhost:8081 aquarium.api.UserStoreService/AddUser
@@ -196,12 +173,16 @@ grpcurl -plaintext \
 ```bash
 # Список активных пользователей
 grpcurl -plaintext \
+  -import-path ./proto \
+  -proto UserStoreService.proto \
   -H "authorization: Bearer <user_key>" \
   -d '{}' \
   localhost:8081 aquarium.api.UserStoreService/GetAll
 
 # Создание задачи
 grpcurl -plaintext \
+  -import-path ./proto \
+  -proto TaskStoreService.proto \
   -H "authorization: Bearer <user_key>" \
   -d '{"title": "Setup server", "description": "Verify gRPC API", "authorId": 1, "status": "PLAN"}' \
   localhost:8081 aquarium.api.TaskStoreService/CreateTask
@@ -212,42 +193,3 @@ grpcurl -plaintext \
 - **`aquarium.api.UserStoreService`**: `GetAll`, `GetUser`, `AddUser`, `UpdateUser`, `DeleteUser`
 - **`aquarium.api.TaskStoreService`**: `CreateTask`, `GetTask`, `GetTasks`, `UpdateTask`, `UpdateTaskStatus`, `AssignWorker`, `RemoveWorker`, `DeleteTask`, `AddComment`, `GetComments`, `RejectTask`, `SubscribeEvents`
 - **`aquarium.api.UtilsService`**: `Health`
-
----
-
-## Структура проекта
-
-```text
-Aquarium-server/
-├── CMakeLists.txt              # Конфигурация CMake (userver, proto, aquarium, aquarium-unittest)
-├── Dockerfile                  # Release-сборка сервиса на базе ubuntu-24.04-userver
-├── docker-compose.yml          # Оркестрация PostgreSQL 16 и приложения
-├── build.sh                    # Скрипт инициализации локальной БД и Debug-сборки
-├── .env.example                # Шаблон переменных окружения
-├── configs/
-│   ├── static_config.yaml      # Топология компонентов userver
-│   ├── config_vars.yaml        # Переменные конфигурации (env + fallback)
-│   └── config_vars.test.yaml   # Переменные конфигурации для pytest-тестов
-├── proto/
-│   ├── UserStoreService.proto  # Контракт управления пользователями
-│   ├── TaskStoreService.proto  # Контракт задач, комментариев и TaskEvent-стрима
-│   └── UtilsService.proto      # Контракт Healthcheck
-├── scripts/
-│   └── init-db.sh              # Инициализация схем PostgreSQL в Docker
-├── sql/
-│   ├── aquarium.sql            # Создание БД aquarium
-│   ├── users.sql               # Схема user_schema.tokens и триггер updated
-│   ├── Tasks.sql               # Схема task_schema (tasks, task_workers, task_cache_view, индексы и триггеры)
-│   └── comments.sql            # Таблица task_schema.task_comments и индекс
-├── src/
-│   ├── main.cpp                # Регистрация компонентов и запуск DaemonMain
-│   ├── Users.hpp / Users/      # AuthCache, AuthenticationMiddleware, UserStoreService
-│   ├── TaskStore.hpp / Tasks/  # TaskStoreService и брокер событий SubscribeEvents
-│   ├── AccessControl.hpp       # Правила ролевой авторизации
-│   └── Utils.hpp / Utils/      # UtilsService (Health) и реализация AccessControl
-└── tests/
-    ├── conftest.py             # Фикстуры pytest-userver и PostgreSQL
-    ├── test_users.py           # Интеграционные тесты UserStoreService
-    ├── test_tasks.py           # Интеграционные тесты TaskStoreService
-    └── unittest/               # C++ unit/coroutine тесты (userver::utest)
-```
